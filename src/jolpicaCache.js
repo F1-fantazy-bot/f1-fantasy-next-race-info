@@ -1,6 +1,10 @@
-const { readJsonFromBlob } = require('./azureBlobStorageService');
+const {
+  isBlobNotFound,
+  readJsonFromBlob,
+} = require('./azureBlobStorageService');
 
 const CALENDAR_BLOB = 'jolpica/calendar.json';
+const calendarBlob = (year) => `jolpica/calendar/${year}.json`;
 const resultsBlob = (year) => `jolpica/results/${year}.json`;
 const SESSION_NAMES = [
   'FirstPractice',
@@ -147,9 +151,28 @@ function validateFetchedAt(data) {
 }
 
 async function readCalendar(year) {
-  const data = await readJsonFromBlob(CALENDAR_BLOB);
-  validateFetchedAt(data);
-  return validateCalendar(data, year);
+  try {
+    let data;
+    try {
+      data = await readJsonFromBlob(CALENDAR_BLOB);
+    } catch (error) {
+      if (!isBlobNotFound(error)) throw error;
+    }
+
+    // The shared calendar can still hold December's schedule on January 1.
+    if (
+      data === undefined ||
+      data?.MRData?.RaceTable?.season === String(year - 1)
+    ) {
+      data = await readJsonFromBlob(calendarBlob(year));
+    }
+    validateFetchedAt(data);
+    return validateCalendar(data, year);
+  } catch (error) {
+    throw new Error(`Jolpica calendar for ${year}: ${error.message}`, {
+      cause: error,
+    });
+  }
 }
 
 async function readResults(year) {
@@ -160,6 +183,7 @@ async function readResults(year) {
 
 module.exports = {
   CALENDAR_BLOB,
+  calendarBlob,
   resultsBlob,
   assert,
   validatePage,

@@ -17,17 +17,28 @@ const { getSheetRaceName } = require('./raceNameMapping');
 
 async function fetchNextRaceData(now = new Date()) {
   try {
-    const races = await readCalendar(now.getUTCFullYear());
+    const year = now.getUTCFullYear();
+    const today = now.toISOString().slice(0, 10);
+    const races = await readCalendar(year);
     const race = races
       .filter(
         (entry) =>
-          entry.time && Date.parse(`${entry.date}T${entry.time}`) >= now,
+          entry.date >= today &&
+          (!entry.time || Date.parse(`${entry.date}T${entry.time}`) >= now),
       )
       .sort((a, b) =>
-        `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`),
+        `${a.date}T${a.time ?? ''}`.localeCompare(`${b.date}T${b.time ?? ''}`),
       )[0];
     if (!race) {
-      throw new Error('No next race data available');
+      const skipReason = races.some((entry) => entry.date === today)
+        ? `${year} finale has started. No upcoming race is scheduled.`
+        : `${year} season complete. No upcoming race is scheduled.`;
+      return { skipReason };
+    }
+    if (!race.time) {
+      throw new Error(
+        `Jolpica calendar for ${year} is missing the start time for ${race.raceName} on ${race.date}`,
+      );
     }
 
     // Only include sessions that exist
@@ -312,6 +323,7 @@ async function fetchHistoricalResults(
 
 async function fetchAllF1Data() {
   const nextRaceData = await fetchNextRaceData();
+  if (nextRaceData.skipReason) return nextRaceData;
   const historicalRaceStats = await fetchHistoricalResults(
     nextRaceData.circuitId,
     nextRaceData.season,

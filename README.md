@@ -193,8 +193,13 @@ The mapping includes 30+ races covering:
 
 The enrichment job selects the earliest upcoming UTC race in the cached
 calendar and looks up its circuit in the ten yearly results blobs. A valid
-season with no matching circuit contributes no row. A missing or invalid
-required blob fails the run and preserves the existing `next-race-info.json`.
+season with no matching circuit contributes no row. Once the final race has
+started and the validated calendar has no upcoming races, the job logs the
+skip to the console and exits successfully without uploading or sending
+Telegram messages. The next UTC day, the skip log reports the season complete.
+An unavailable or invalid calendar or a missing start time for the next race
+fails the run and sends a Telegram error. Skips and failures preserve the
+existing `next-race-info.json`.
 
 Wikimedia provides the circuit image, OpenF1 provides race interruption
 statistics, the overtake spreadsheet provides overtake counts, and Azure OpenAI
@@ -211,6 +216,11 @@ storage account. It runs Monday at
 latest completed season. The calendar is published before the results. Failed
 datasets retain their last published blobs and are listed together in one
 Telegram alert. Calendar age alone does not invalidate a blob during an outage.
+The refresh also caches any published next-year schedule at
+`jolpica/calendar/<year>.json` and preloads the current year's results once the
+final race day has passed and results cover every scheduled round. If the
+shared calendar still holds December's schedule at rollover, the next-race
+job reads the preloaded calendar for the new year.
 
 1. Publish the next-race info image. Run the **Deploy Jolpica refresh** workflow,
    or run `npm run deploy:jolpica-aci` and `npm run deploy:jolpica-scheduler` in that
@@ -227,7 +237,10 @@ Telegram alert. Calendar age alone does not invalidate a blob during an outage.
 ```mermaid
 graph TD
     A[Start] --> B[Read the cached season calendar]
-    B --> C[Check Weekend Format]
+    B --> C[Select the next scheduled race]
+    B -- Calendar error --> G2
+    C -- No more races this season --> J[Log skip and exit successfully]
+    C -- Missing start time --> G2
     C --> D[Read cached historical results and enrich]
     D --> E[Combine Data]
     E --> F[Upload to Azure Blob]
