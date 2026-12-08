@@ -9,7 +9,7 @@
       "value": "westeurope"
     },
     "containerImage": {
-      "value": "f1fantasyacr.azurecr.io/f1-fantasy-next-race-info:latest"
+      "value": "f1fantasyacr.azurecr.io/f1-fantasy-next-race-info@sha256:0c2d353fbde3afa7c2f94c066cabab998ff1c9f359226d908ef91f0fb492e60e"
     },
     "cpu": {
       "value": "1"
