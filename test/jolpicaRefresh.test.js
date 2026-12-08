@@ -73,6 +73,8 @@ function makeRun({
   resultFailure,
   uploadFailure,
   missing,
+  nextCalendarAvailable = false,
+  finaleResultsPending = false,
   runClock = clock,
 } = {}) {
   const previous = { etag: 'old', metadata: { fetchedat: oldTimestamp } };
@@ -88,6 +90,9 @@ function makeRun({
     requests.push([path, offset]);
     const season = Number(path.split(/[./]/)[0]);
     if (!path.endsWith('/results.json')) {
+      if (season > runClock().getUTCFullYear()) {
+        return page(season, nextCalendarAvailable ? [race(season, 1)] : []);
+      }
       if (calendarFailure === '504') {
         const client = createJolpicaClient({
           request: async () => new Response(null, { status: 504 }),
@@ -97,9 +102,12 @@ function makeRun({
       }
       return page(
         season,
-        [race(season, 1)],
-        calendarFailure === 'truncated' ? 2 : 1,
+        [race(season, 1), race(season, 2)],
+        calendarFailure === 'truncated' ? 3 : 2,
       );
+    }
+    if (finaleResultsPending && season === runClock().getUTCFullYear()) {
+      return page(season, [race(season, 1, results)], results.length);
     }
     if (offset === 0) return firstPage(season);
     if (offset === 3) return secondPage(season);
@@ -200,6 +208,43 @@ test('uses the UTC season at rollover', async () => {
     ['2027.json', 0],
     ['2026/results.json', 0],
   ]);
+});
+
+test('preloads the next calendar and complete finale results before January', async () => {
+  const { run, stored, alerts } = makeRun({
+    runClock: () => new Date('2026-12-28T12:00:00Z'),
+    nextCalendarAvailable: true,
+    missing: 'jolpica/results/2026.json',
+  });
+  await run();
+  assert.equal(stored.get(calendarKey).MRData.RaceTable.season, '2026');
+  assert.equal(
+    stored.get('jolpica/calendar/2027.json').MRData.RaceTable.season,
+    '2027',
+  );
+  assert.equal(stored.get('jolpica/results/2026.json').MRData.total, '8');
+  assert.deepEqual(alerts, []);
+});
+
+test('skips an unpublished next calendar without sending a refresh alert', async () => {
+  const { run, uploads, alerts, requests } = makeRun();
+  await run();
+  assert.deepEqual(requests.at(-1), ['2027.json', 0]);
+  assert.deepEqual(uploads, [calendarKey, latestKey]);
+  assert.deepEqual(alerts, []);
+});
+
+test('waits for the finale results before preloading the completed season', async () => {
+  const { run, stored, alerts } = makeRun({
+    runClock: () => new Date('2026-12-07T12:00:00Z'),
+    nextCalendarAvailable: true,
+    finaleResultsPending: true,
+    missing: 'jolpica/results/2026.json',
+  });
+  await run();
+  assert.equal(stored.has('jolpica/results/2026.json'), false);
+  assert.equal(stored.has('jolpica/calendar/2027.json'), true);
+  assert.deepEqual(alerts, []);
 });
 
 test('respects Retry-After and spaces requests', async () => {

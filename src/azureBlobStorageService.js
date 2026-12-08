@@ -32,15 +32,23 @@ async function readJsonFromBlob(blobName) {
   return JSON.parse(contents.toString('utf8'));
 }
 
+function isBlobNotFound(error) {
+  return (error.code ?? error.details?.errorCode) === 'BlobNotFound';
+}
+
 async function readBlobProperties(blobName) {
   try {
     return await getBlockBlob(blobName).getProperties();
   } catch (error) {
     // HEAD responses can carry the storage error code only in response details.
-    if ((error.code ?? error.details?.errorCode) === 'BlobNotFound')
-      return null;
+    if (isBlobNotFound(error)) return null;
     throw error;
   }
 }
 
-module.exports = { uploadJsonToBlob, readJsonFromBlob, readBlobProperties };
+module.exports = {
+  uploadJsonToBlob,
+  readJsonFromBlob,
+  readBlobProperties,
+  isBlobNotFound,
+};
