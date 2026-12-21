@@ -40,10 +40,24 @@
       "metadata": {
         "description": "Telegram bot token used to post Logic App failure notifications."
       }
+    },
+    "grantCalendarReader": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Set true during initial setup to grant the scheduler identity calendar read access."
+      }
+    },
+    "calendarStorageAccountName": {
+      "type": "string",
+      "metadata": {
+        "description": "Storage account in this resource group hosting f1-fantasy-scraper-json."
+      }
     }
   },
   "variables": {
-    "aciStartUri": "[concat('https://management.azure.com/subscriptions/', parameters('subscriptionId'), '/resourceGroups/', parameters('aciResourceGroup'), '/providers/Microsoft.ContainerInstance/containerGroups/', parameters('containerGroupName'), '/start?api-version=2023-05-01')]"
+    "aciStartUri": "[concat('https://management.azure.com/subscriptions/', parameters('subscriptionId'), '/resourceGroups/', parameters('aciResourceGroup'), '/providers/Microsoft.ContainerInstance/containerGroups/', parameters('containerGroupName'), '/start?api-version=2023-05-01')]",
+    "calendarBlobUri": "[concat('https://', parameters('calendarStorageAccountName'), '.blob.core.windows.net/f1-fantasy-scraper-json/jolpica/calendar.json')]"
   },
   "resources": [
     {
@@ -60,7 +74,9 @@
           "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
           "contentVersion": "1.0.0.0",
           "parameters": {
-            "telegramBotToken": { "type": "SecureString" }
+            "telegramBotToken": {
+              "type": "SecureString"
+            }
           },
           "triggers": {
             "Every_Tuesday": {
@@ -81,17 +97,303 @@
             "Try": {
               "type": "Scope",
               "actions": {
-                "Start_ACI": {
+                "Current_Time": {
+                  "type": "Compose",
+                  "inputs": "@utcNow()",
+                  "runAfter": {}
+                },
+                "Read_Calendar": {
                   "type": "Http",
                   "inputs": {
-                    "method": "POST",
-                    "uri": "[variables('aciStartUri')]",
+                    "method": "GET",
+                    "uri": "[variables('calendarBlobUri')]",
+                    "headers": {
+                      "x-ms-version": "2023-11-03",
+                      "x-ms-date": "@formatDateTime(utcNow(), 'r')"
+                    },
                     "authentication": {
                       "type": "ManagedServiceIdentity",
-                      "audience": "https://management.azure.com/"
+                      "audience": "https://storage.azure.com/"
                     }
                   },
                   "runAfter": {}
+                },
+                "Parse_Calendar": {
+                  "type": "ParseJson",
+                  "inputs": {
+                    "content": "@body('Read_Calendar')",
+                    "schema": {
+                      "type": "object",
+                      "required": ["fetchedAt", "MRData"],
+                      "properties": {
+                        "fetchedAt": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "MRData": {
+                          "type": "object",
+                          "required": ["limit", "offset", "total", "RaceTable"],
+                          "properties": {
+                            "limit": {
+                              "type": "string"
+                            },
+                            "offset": {
+                              "type": "string",
+                              "enum": ["0"]
+                            },
+                            "total": {
+                              "type": "string"
+                            },
+                            "RaceTable": {
+                              "type": "object",
+                              "required": ["season", "Races"],
+                              "properties": {
+                                "season": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "Races": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "season",
+                                      "round",
+                                      "raceName",
+                                      "date",
+                                      "Circuit"
+                                    ],
+                                    "properties": {
+                                      "season": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "round": {
+                                        "type": "string"
+                                      },
+                                      "raceName": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "date": {
+                                        "type": "string"
+                                      },
+                                      "Circuit": {
+                                        "type": "object",
+                                        "required": ["circuitId"],
+                                        "properties": {
+                                          "circuitId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        }
+                                      },
+                                      "time": {
+                                        "type": ["string", "null"]
+                                      },
+                                      "FirstPractice": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "SecondPractice": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "ThirdPractice": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "Qualifying": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "Sprint": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "SprintQualifying": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "SprintShootout": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Read_Calendar": ["Succeeded"]
+                  }
+                },
+                "Select_Rounds": {
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
+                    "select": "@int(item()['round'])"
+                  },
+                  "runAfter": {
+                    "Parse_Calendar": ["Succeeded"]
+                  }
+                },
+                "Find_Invalid_Races": {
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
+                    "where": "@or(not(equals(item()['season'], body('Parse_Calendar')['MRData']['RaceTable']['season'])), not(startsWith(item()['date'], concat(body('Parse_Calendar')['MRData']['RaceTable']['season'], '-'))), if(empty(item()?['date']), false, not(equals(formatDateTime(concat(item()?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['date']))), if(empty(item()?['FirstPractice']?['date']), false, not(equals(formatDateTime(concat(item()?['FirstPractice']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['FirstPractice']?['date']))), if(empty(item()?['SecondPractice']?['date']), false, not(equals(formatDateTime(concat(item()?['SecondPractice']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['SecondPractice']?['date']))), if(empty(item()?['ThirdPractice']?['date']), false, not(equals(formatDateTime(concat(item()?['ThirdPractice']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['ThirdPractice']?['date']))), if(empty(item()?['Qualifying']?['date']), false, not(equals(formatDateTime(concat(item()?['Qualifying']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['Qualifying']?['date']))), if(empty(item()?['Sprint']?['date']), false, not(equals(formatDateTime(concat(item()?['Sprint']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['Sprint']?['date']))), if(empty(item()?['SprintQualifying']?['date']), false, not(equals(formatDateTime(concat(item()?['SprintQualifying']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['SprintQualifying']?['date']))), if(empty(item()?['SprintShootout']?['date']), false, not(equals(formatDateTime(concat(item()?['SprintShootout']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['SprintShootout']?['date']))), if(equals(item()?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['time']), 'HH:mm:ssZ'), item()?['time']))), if(equals(item()?['FirstPractice']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['FirstPractice']?['time']), 'HH:mm:ssZ'), item()?['FirstPractice']?['time']))), if(equals(item()?['SecondPractice']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['SecondPractice']?['time']), 'HH:mm:ssZ'), item()?['SecondPractice']?['time']))), if(equals(item()?['ThirdPractice']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['ThirdPractice']?['time']), 'HH:mm:ssZ'), item()?['ThirdPractice']?['time']))), if(equals(item()?['Qualifying']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['Qualifying']?['time']), 'HH:mm:ssZ'), item()?['Qualifying']?['time']))), if(equals(item()?['Sprint']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['Sprint']?['time']), 'HH:mm:ssZ'), item()?['Sprint']?['time']))), if(equals(item()?['SprintQualifying']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['SprintQualifying']?['time']), 'HH:mm:ssZ'), item()?['SprintQualifying']?['time']))), if(equals(item()?['SprintShootout']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['SprintShootout']?['time']), 'HH:mm:ssZ'), item()?['SprintShootout']?['time']))), not(equals(item()['round'], string(int(item()['round'])))))"
+                  },
+                  "runAfter": {
+                    "Parse_Calendar": ["Succeeded"]
+                  }
+                },
+                "Validate_Calendar": {
+                  "type": "ParseJson",
+                  "inputs": {
+                    "content": "@and(equals(length(body('Parse_Calendar')['MRData']['RaceTable']['season']), 4), equals(int(body('Parse_Calendar')['MRData']['total']), length(body('Select_Rounds'))), greaterOrEquals(int(body('Parse_Calendar')['MRData']['limit']), length(body('Select_Rounds'))), equals(length(intersection(body('Select_Rounds'), range(1, length(body('Select_Rounds'))))), length(body('Select_Rounds'))), empty(body('Find_Invalid_Races')), greater(ticks(body('Parse_Calendar')['fetchedAt']), 0))",
+                    "schema": {
+                      "type": "boolean",
+                      "enum": [true]
+                    }
+                  },
+                  "runAfter": {
+                    "Select_Rounds": ["Succeeded"],
+                    "Find_Invalid_Races": ["Succeeded"],
+                    "Current_Time": ["Succeeded"]
+                  }
+                },
+                "Skip_Other_Season": {
+                  "type": "If",
+                  "expression": "@not(equals(body('Parse_Calendar')['MRData']['RaceTable']['season'], formatDateTime(outputs('Current_Time'), 'yyyy')))",
+                  "actions": {
+                    "End_Season_Check": {
+                      "type": "Terminate",
+                      "inputs": {
+                        "runStatus": "Succeeded"
+                      },
+                      "runAfter": {}
+                    }
+                  },
+                  "runAfter": {
+                    "Validate_Calendar": ["Succeeded"]
+                  }
+                },
+                "Ordered_Races": {
+                  "type": "Compose",
+                  "inputs": "@sort(body('Parse_Calendar')['MRData']['RaceTable']['Races'], 'date')",
+                  "runAfter": {
+                    "Skip_Other_Season": ["Succeeded"]
+                  }
+                },
+                "Season_Opens": {
+                  "type": "Compose",
+                  "inputs": "@addDays(concat(first(outputs('Ordered_Races'))['date'], 'T', coalesce(first(outputs('Ordered_Races'))?['time'], '00:00:00Z')), -7)",
+                  "runAfter": {
+                    "Ordered_Races": ["Succeeded"]
+                  }
+                },
+                "Season_Closes": {
+                  "type": "Compose",
+                  "inputs": "@concat(last(outputs('Ordered_Races'))['date'], 'T', coalesce(last(outputs('Ordered_Races'))?['time'], '00:00:00Z'))",
+                  "runAfter": {
+                    "Ordered_Races": ["Succeeded"]
+                  }
+                },
+                "In_Season": {
+                  "type": "If",
+                  "expression": "@and(greaterOrEquals(ticks(outputs('Current_Time')), ticks(outputs('Season_Opens'))), less(ticks(outputs('Current_Time')), ticks(outputs('Season_Closes'))))",
+                  "actions": {
+                    "Upcoming_Races": {
+                      "type": "Query",
+                      "inputs": {
+                        "from": "@outputs('Ordered_Races')",
+                        "where": "@greaterOrEquals(ticks(concat(item()['date'], 'T', coalesce(item()?['time'], '23:59:59Z'))), ticks(outputs('Current_Time')))"
+                      },
+                      "runAfter": {}
+                    },
+                    "Next_Race_Has_Time": {
+                      "type": "If",
+                      "expression": "@not(empty(first(body('Upcoming_Races'))?['time']))",
+                      "actions": {
+                        "Start_ACI": {
+                          "type": "Http",
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "[variables('aciStartUri')]",
+                            "authentication": {
+                              "type": "ManagedServiceIdentity",
+                              "audience": "https://management.azure.com/"
+                            }
+                          },
+                          "runAfter": {}
+                        }
+                      },
+                      "runAfter": {
+                        "Upcoming_Races": ["Succeeded"]
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Season_Opens": ["Succeeded"],
+                    "Season_Closes": ["Succeeded"]
+                  }
                 }
               },
               "runAfter": {}
@@ -101,14 +403,18 @@
               "inputs": {
                 "method": "POST",
                 "uri": "@{concat('https://api.telegram.org/bot', parameters('telegramBotToken'), '/sendMessage')}",
-                "headers": { "Content-Type": "application/json" },
+                "headers": {
+                  "Content-Type": "application/json"
+                },
                 "body": {
                   "chat_id": -1002298860617,
                   "text": "@{concat('🚨 Logic App ', workflow().name, ' failed\n\nRun: ', workflow().run.name, '\nTime (UTC): ', utcNow(), '\n\nFailed actions:\n', take(string(result('Try')), 3500))}"
                 }
               },
               "runtimeConfiguration": {
-                "secureData": { "properties": ["inputs", "outputs"] }
+                "secureData": {
+                  "properties": ["inputs", "outputs"]
+                }
               },
               "runAfter": {
                 "Try": ["Failed", "TimedOut"]
@@ -119,14 +425,18 @@
               "inputs": {
                 "method": "POST",
                 "uri": "@{concat('https://api.telegram.org/bot', parameters('telegramBotToken'), '/sendMessage')}",
-                "headers": { "Content-Type": "application/json" },
+                "headers": {
+                  "Content-Type": "application/json"
+                },
                 "body": {
                   "chat_id": -5167373779,
                   "text": "@{concat('🚨 Logic App ', workflow().name, ' failed\n\nRun: ', workflow().run.name, '\nTime (UTC): ', utcNow(), '\n\nFailed actions:\n', take(string(result('Try')), 3500))}"
                 }
               },
               "runtimeConfiguration": {
-                "secureData": { "properties": ["inputs", "outputs"] }
+                "secureData": {
+                  "properties": ["inputs", "outputs"]
+                }
               },
               "runAfter": {
                 "Try": ["Failed", "TimedOut"]
@@ -161,6 +471,21 @@
             "value": "[parameters('telegramBotToken')]"
           }
         }
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "condition": "[parameters('grantCalendarReader')]",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json'), resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+      "scope": "[concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+        "principalId": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'Full').identity.principalId]",
+        "principalType": "ServicePrincipal"
       }
     }
   ],
