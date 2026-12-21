@@ -141,7 +141,15 @@ az container restart \
   --name <container-group-name>
 ```
 
-The scheduler runs every Tuesday at 00:00 UTC, allowing time for the previous race’s results to reach the upstream API.
+The scheduler checks `jolpica/calendar.json` every Tuesday at 00:00 UTC.
+It starts the container from seven days before the opener until the finale
+starts, provided the next race has a start time. Missing times for later
+rounds are allowed. A missing boundary time uses midnight UTC on that date
+for the season window. A valid calendar for another year skips the run until
+the shared calendar rolls over. Invalid or unreadable data triggers the
+existing failure notifications. Deployment grants the scheduler's managed
+identity Storage Blob Data Reader on the calendar container and requires
+role assignment permissions. The separate Monday refresh runs year-round.
 
 ## Azure Blob Storage Integration
 
