@@ -147,9 +147,13 @@ starts, provided the next race has a start time. Missing times for later
 rounds are allowed. A missing boundary time uses midnight UTC on that date
 for the season window. A valid calendar for another year skips the run until
 the shared calendar rolls over. Invalid or unreadable data triggers the
-existing failure notifications. Deployment grants the scheduler's managed
-identity Storage Blob Data Reader on the calendar container and requires
-role assignment permissions. The separate Monday refresh runs year-round.
+existing failure notifications.
+
+Routine incremental deployments reuse the scheduler's existing Storage Blob
+Data Reader grant. For a new or recreated identity, use an account with role
+assignment permission and append `grantCalendarReader=true` to the ARM
+deployment's `--parameters` arguments. Allow the container grant to propagate
+before testing the calendar read. The separate Monday refresh runs year-round.
 
 ## Azure Blob Storage Integration
 
